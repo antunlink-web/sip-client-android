@@ -1,8 +1,10 @@
 package hr.primelink.sipclient.ui.messages
 
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,9 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import hr.primelink.sipclient.sip.ChatMsg
 import hr.primelink.sipclient.sip.MsgState
 import hr.primelink.sipclient.sip.SipManager
 import hr.primelink.sipclient.ui.common.CircleIconButton
+import hr.primelink.sipclient.ui.common.ConfirmDialog
 import hr.primelink.sipclient.ui.common.card
 import hr.primelink.sipclient.ui.theme.AppTheme
 import hr.primelink.sipclient.ui.theme.Manrope
@@ -57,6 +62,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConversationScreen(number: String, onBack: () -> Unit) {
     val c = AppTheme.colors
@@ -66,6 +72,8 @@ fun ConversationScreen(number: String, onBack: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
     val fmt = remember { DateTimeFormatter.ofPattern("d. M. HH:mm") }
+    var confirmDeleteChat by rememberSaveable { mutableStateOf(false) }
+    var msgToDelete by remember { mutableStateOf<ChatMsg?>(null) }
 
     LaunchedEffect(version) {
         SipManager.markRead(number)
@@ -95,6 +103,9 @@ fun ConversationScreen(number: String, onBack: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (messages.isNotEmpty()) {
+                CircleIconButton(Icons.Rounded.DeleteOutline, "Obriši razgovor", { confirmDeleteChat = true })
+            }
             CircleIconButton(Icons.Rounded.Call, "Nazovi", {
                 SipManager.dial(number)?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
             })
@@ -124,6 +135,12 @@ fun ConversationScreen(number: String, onBack: () -> Unit) {
                         modifier = Modifier
                             .widthIn(max = 290.dp)
                             .then(if (m.outgoing) Modifier.clip(shape).background(c.accent) else Modifier.card(shape))
+                            .combinedClickable(
+                                onClickLabel = null,
+                                onLongClickLabel = "Obriši poruku",
+                                onLongClick = { msgToDelete = m },
+                                onClick = {},
+                            )
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     )
                     val time = Instant.ofEpochMilli(m.time).atZone(ZoneId.systemDefault()).format(fmt)
@@ -182,5 +199,22 @@ fun ConversationScreen(number: String, onBack: () -> Unit) {
                 )
             }
         }
+    }
+
+    if (confirmDeleteChat) {
+        ConfirmDialog(
+            title = "Obrisati razgovor?",
+            text = "Sve poruke s ${displayName(number)} bit će trajno obrisane.",
+            onConfirm = { SipManager.deleteChat(number); onBack() },
+            onDismiss = { confirmDeleteChat = false },
+        )
+    }
+    msgToDelete?.let { m ->
+        ConfirmDialog(
+            title = "Obrisati poruku?",
+            text = m.text.take(120),
+            onConfirm = { SipManager.deleteMessage(number, m.id) },
+            onDismiss = { msgToDelete = null },
+        )
     }
 }

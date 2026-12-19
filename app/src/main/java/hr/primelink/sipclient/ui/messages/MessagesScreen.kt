@@ -1,7 +1,9 @@
 package hr.primelink.sipclient.ui.messages
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -43,6 +46,8 @@ import hr.primelink.sipclient.contacts.ContactsRepo
 import hr.primelink.sipclient.sip.ChatSummary
 import hr.primelink.sipclient.sip.SipManager
 import hr.primelink.sipclient.ui.common.Avatar
+import hr.primelink.sipclient.ui.common.CircleIconButton
+import hr.primelink.sipclient.ui.common.ConfirmDialog
 import hr.primelink.sipclient.ui.common.card
 import hr.primelink.sipclient.ui.common.formatNumber
 import hr.primelink.sipclient.ui.common.initialsOf
@@ -59,6 +64,8 @@ fun MessagesScreen(onOpen: (String) -> Unit, onNew: () -> Unit) {
     val c = AppTheme.colors
     val chats by SipManager.chats.collectAsStateWithLifecycle()
     ContactsRepo.contacts.collectAsStateWithLifecycle()
+    var toDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -71,6 +78,10 @@ fun MessagesScreen(onOpen: (String) -> Unit, onNew: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Poruke", color = c.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (chats.isNotEmpty()) {
+                    CircleIconButton(Icons.Rounded.DeleteSweep, "Obriši sve razgovore", { confirmClear = true })
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+                }
                 Row(
                     modifier = Modifier
                         .height(44.dp)
@@ -98,15 +109,43 @@ fun MessagesScreen(onOpen: (String) -> Unit, onNew: () -> Unit) {
         } else {
             item {
                 Column(Modifier.fillMaxWidth().card(RoundedCornerShape(24.dp)).padding(vertical = 4.dp)) {
-                    chats.forEach { chat -> ChatRow(chat) { onOpen(chat.number) } }
+                    chats.forEach { chat -> ChatRow(chat, onLongPress = { toDelete = chat.number }) { onOpen(chat.number) } }
                 }
+            }
+            item {
+                Text(
+                    "Dugo pritisni razgovor za brisanje",
+                    color = c.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
         }
     }
+
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "Obrisati sve razgovore?",
+            text = "Sve poruke bit će trajno obrisane.",
+            confirmLabel = "Obriši sve",
+            onConfirm = { SipManager.deleteAllChats() },
+            onDismiss = { confirmClear = false },
+        )
+    }
+    toDelete?.let { number ->
+        ConfirmDialog(
+            title = "Obrisati razgovor?",
+            text = "Sve poruke s ${displayName(number)} bit će trajno obrisane.",
+            onConfirm = { SipManager.deleteChat(number) },
+            onDismiss = { toDelete = null },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(chat: ChatSummary, onClick: () -> Unit) {
+private fun ChatRow(chat: ChatSummary, onLongPress: () -> Unit, onClick: () -> Unit) {
     val c = AppTheme.colors
     val name = displayName(chat.number)
     val zone = ZoneId.systemDefault()
@@ -119,7 +158,13 @@ private fun ChatRow(chat: ChatSummary, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "Otvori razgovor s $name", onClick = onClick)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = "Otvori razgovor s $name",
+                onLongClickLabel = "Obriši razgovor",
+                onLongClick = onLongPress,
+                onClick = onClick,
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

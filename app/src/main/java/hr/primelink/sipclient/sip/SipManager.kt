@@ -767,7 +767,23 @@ object SipManager {
     val openChatRequest = MutableStateFlow<String?>(null)
 
     fun deleteChat(number: String) {
+        Notifications.cancelMessage(appContext, number)
         roomFor(number, false)?.let { core.deleteChatRoom(it) }
+        refreshChats()
+    }
+
+    fun deleteAllChats() {
+        core.chatRooms.forEach { room ->
+            room.peerAddress.username?.let { Notifications.cancelMessage(appContext, it) }
+            core.deleteChatRoom(room)
+        }
+        refreshChats()
+    }
+
+    fun deleteMessage(number: String, id: String) {
+        val room = roomFor(number, false) ?: return
+        room.getHistory(0).firstOrNull { it.messageId == id }?.let { room.deleteMessage(it) }
+        if (room.historySize == 0) core.deleteChatRoom(room)
         refreshChats()
     }
 
@@ -790,6 +806,12 @@ object SipManager {
 
     fun clearHistory() {
         core.clearCallLogs()
+        refreshHistory()
+    }
+
+    fun deleteHistoryEntry(id: String) {
+        val doomed = core.callLogs.filterIndexed { i, log -> (log.callId ?: "log-$i-${log.startDate}") == id }
+        doomed.forEach { core.removeCallLog(it) }
         refreshHistory()
     }
 

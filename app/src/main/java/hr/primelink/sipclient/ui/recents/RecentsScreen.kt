@@ -1,8 +1,10 @@
 package hr.primelink.sipclient.ui.recents
 
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +24,14 @@ import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.automirrored.rounded.CallMissed
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +53,8 @@ import hr.primelink.sipclient.sip.CallKind
 import hr.primelink.sipclient.sip.HistoryEntry
 import hr.primelink.sipclient.sip.SipManager
 import hr.primelink.sipclient.ui.common.Avatar
+import hr.primelink.sipclient.ui.common.CircleIconButton
+import hr.primelink.sipclient.ui.common.ConfirmDialog
 import hr.primelink.sipclient.ui.common.card
 import hr.primelink.sipclient.ui.common.formatNumber
 import hr.primelink.sipclient.ui.common.initialsOf
@@ -69,6 +75,8 @@ fun RecentsScreen() {
     ContactsRepo.contacts.collectAsStateWithLifecycle() // preračunaj imena kad se imenik učita
     var query by rememberSaveable { mutableStateOf("") }
     var missedOnly by rememberSaveable { mutableStateOf(false) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var toDelete by remember { mutableStateOf<HistRow?>(null) }
 
     val zone = ZoneId.systemDefault()
     val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
@@ -95,13 +103,21 @@ fun RecentsScreen() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Text(
-                "Nedavni",
-                color = c.ink,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Nedavni",
+                    color = c.ink,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (history.isNotEmpty()) {
+                    CircleIconButton(Icons.Rounded.DeleteSweep, "Obriši povijest poziva", { confirmClear = true })
+                }
+            }
         }
         item {
             Row(
@@ -144,7 +160,7 @@ fun RecentsScreen() {
             }
             item(key = "g-$day") {
                 Column(Modifier.fillMaxWidth().card(RoundedCornerShape(24.dp)).padding(vertical = 4.dp)) {
-                    entries.forEach { r -> CallRow(r, onCall = { dial(r.e.number) }) }
+                    entries.forEach { r -> CallRow(r, onCall = { dial(r.e.number) }, onLongPress = { toDelete = r }) }
                 }
             }
         }
@@ -157,7 +173,35 @@ fun RecentsScreen() {
                     modifier = Modifier.padding(start = 8.dp, top = 16.dp),
                 )
             }
+        } else {
+            item {
+                Text(
+                    "Dugo pritisni poziv za brisanje",
+                    color = c.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
         }
+    }
+
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "Obrisati povijest poziva?",
+            text = "Svi pozivi bit će trajno uklonjeni s popisa.",
+            confirmLabel = "Obriši sve",
+            onConfirm = { SipManager.clearHistory() },
+            onDismiss = { confirmClear = false },
+        )
+    }
+    toDelete?.let { r ->
+        ConfirmDialog(
+            title = "Obrisati poziv?",
+            text = "${r.name} · ${r.time}",
+            onConfirm = { SipManager.deleteHistoryEntry(r.e.id) },
+            onDismiss = { toDelete = null },
+        )
     }
 }
 
@@ -181,8 +225,9 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 private fun duration(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CallRow(r: HistRow, onCall: () -> Unit) {
+private fun CallRow(r: HistRow, onCall: () -> Unit, onLongPress: () -> Unit) {
     val c = AppTheme.colors
     val e = r.e
     val (icon: ImageVector, tint) = when (e.kind) {
@@ -198,7 +243,13 @@ private fun CallRow(r: HistRow, onCall: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "Nazovi ${r.name}", onClick = onCall)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = "Nazovi ${r.name}",
+                onLongClickLabel = "Obriši",
+                onLongClick = onLongPress,
+                onClick = onCall,
+            )
             .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
