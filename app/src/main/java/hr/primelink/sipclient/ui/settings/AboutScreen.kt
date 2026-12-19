@@ -30,7 +30,7 @@ import hr.primelink.sipclient.ui.common.card
 import hr.primelink.sipclient.ui.theme.AppTheme
 
 /** Adresa izvornog koda (GPL-3.0). Popuniti kad repozitorij bude javan. */
-const val SOURCE_URL = ""
+const val SOURCE_URL = "https://github.com/antunlink-web/sip-client-android"
 
 private data class Lib(val name: String, val license: String, val url: String)
 
