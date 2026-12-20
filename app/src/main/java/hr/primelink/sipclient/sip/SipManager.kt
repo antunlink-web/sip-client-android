@@ -468,9 +468,17 @@ object SipManager {
         val account = core.defaultAccount ?: return "Nema SIP računa"
         if (account.state != RegistrationState.Ok) return "Račun nije registriran"
         val domain = account.params.identityAddress?.domain ?: return "Račun nema domenu"
-        val clean = number.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
-        if (clean.isEmpty()) return "Unesi broj"
-        val address = Factory.instance().createAddress("sip:$clean@$domain") ?: return "Neispravan broj"
+        val raw = number.trim()
+        val address = if (raw.any { it.isLetter() } || '@' in raw) {
+            // SIP korisnik ili adresa: "echo", "ana@sip.example.com", "sip:ana@host"
+            val s = raw.removePrefix("sips:").removePrefix("sip:").replace(" ", "")
+            if (s.isEmpty()) return "Unesi broj"
+            Factory.instance().createAddress("sip:" + if ('@' in s) s else "$s@$domain") ?: return "Neispravna SIP adresa"
+        } else {
+            val clean = raw.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
+            if (clean.isEmpty()) return "Unesi broj"
+            Factory.instance().createAddress("sip:$clean@$domain") ?: return "Neispravan broj"
+        }
         val params = core.createCallParams(null) ?: return "Poziv nije moguće pripremiti"
         val enc = _accounts.value.firstOrNull { it.isDefault }?.encryption ?: Encryption.None
         params.setMediaEncryption(enc.media)

@@ -38,9 +38,17 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Voicemail
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -93,15 +101,28 @@ fun DialerScreen(onOpenAccounts: () -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var number by rememberSaveable { mutableStateOf("") }
+    var sipDialog by rememberSaveable { mutableStateOf(false) }
+    var sipTarget by rememberSaveable { mutableStateOf("") }
+    var pendingTarget by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun startCall() {
-        val err = SipManager.dial(number)
+    fun startCall(target: String = number) {
+        val err = SipManager.dial(target)
         if (err != null) Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
     }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startCall()
+        if (granted) startCall(pendingTarget ?: number)
         else Toast.makeText(context, "Bez mikrofona poziv nije moguć", Toast.LENGTH_LONG).show()
+        pendingTarget = null
+    }
+
+    fun callWithPermission(target: String) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startCall(target)
+        } else {
+            pendingTarget = target
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     fun append(s: String) {
@@ -145,8 +166,15 @@ fun DialerScreen(onOpenAccounts: () -> Unit, onOpenSettings: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f).height(64.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Videocam, contentDescription = "Video poziv", tint = c.muted)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(32.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Upiši SIP adresu") { sipDialog = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Keyboard, contentDescription = "Upiši SIP adresu", tint = c.muted)
             }
             Box(
                 modifier = Modifier
@@ -177,6 +205,51 @@ fun DialerScreen(onOpenAccounts: () -> Unit, onOpenSettings: () -> Unit) {
             )
         }
         Spacer(Modifier.height(16.dp))
+    }
+
+    if (sipDialog) {
+        fun go() {
+            val t = sipTarget.trim()
+            if (t.isEmpty()) return
+            sipDialog = false
+            callWithPermission(t)
+        }
+        AlertDialog(
+            onDismissRequest = { sipDialog = false },
+            containerColor = c.surface,
+            title = { Text("Nazovi SIP adresu", color = c.ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Korisničko ime ili puna adresa, npr. ana ili ana@sip.primjer.hr",
+                        color = c.muted,
+                        fontSize = 14.sp,
+                    )
+                    OutlinedTextField(
+                        value = sipTarget,
+                        onValueChange = { sipTarget = it },
+                        singleLine = true,
+                        placeholder = { Text("korisnik@domena", color = c.muted) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                        keyboardActions = KeyboardActions(onGo = { go() }),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = c.ink,
+                            unfocusedTextColor = c.ink,
+                            focusedBorderColor = c.accent,
+                            unfocusedBorderColor = c.line,
+                            cursorColor = c.accent,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { go() }) { Text("Nazovi", color = c.accentInk, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { sipDialog = false }) { Text("Odustani", color = c.ink) }
+            },
+        )
     }
 }
 
